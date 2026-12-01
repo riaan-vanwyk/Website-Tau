@@ -58,7 +58,7 @@
       font-size: 20px;
       line-height: 20px;
       letter-spacing: 0;
-      tab-size: 4;
+      tab-size: 2;
       white-space: pre;
       overflow-wrap: normal;
     }
@@ -122,7 +122,7 @@
       font-size: 20px;
       line-height: 20px;
       letter-spacing: 0;
-      tab-size: 4;
+      tab-size: 2;
       white-space: pre;
       word-wrap: normal;
       overflow-wrap: normal;
@@ -319,7 +319,7 @@ function moveCaret() {
   const line  = lines.length - 1;
 
   let col = 0;                                   // expand tabs to tab-size 4
-  for (const ch of lines[line]) col = ch === "\t" ? col + 4 - (col % 4) : col + 1;
+  for (const ch of lines[line]) col = ch === "\t" ? col + 2 - (col % 2) : col + 1;
 
   caret.style.display = "block";
   const h = caret.offsetHeight;
@@ -524,7 +524,7 @@ document.addEventListener("selectionchange", () => {
   if (!editor) { console.error("[editor] #code not found"); return; }
   console.log("[editor] undo/tab script loaded");
 
-  const INDENT = "    ";
+  const INDENT = "  ";
   const LIMIT  = 500;
   const MERGE  = new Set(["insertText", "deleteContentBackward", "deleteContentForward"]);
 
@@ -685,7 +685,7 @@ document.addEventListener("selectionchange", () => {
         if (l.length) { out.push(INDENT + l); deltas.push(INDENT.length); }
         else          { out.push(l);          deltas.push(0); }
       } else {
-        const m = l.match(/^(\t| {1,4})/);
+        const m = l.match(/^(\t| {1,2})/);
         const r = m ? m[0].length : 0;
         out.push(l.slice(r));
         deltas.push(-r);
@@ -698,7 +698,25 @@ document.addEventListener("selectionchange", () => {
     const newEnd   = mapPos(end,   lines, deltas, lineStart);
     applyEdit(newText, newStart, newEnd, sel);
   }
+ // Backspace inside leading spaces: delete back to the previous indent stop
+  function handleBackspace() {
+    commitPending();
+    const sel = getOffsets();
+    if (!sel || sel.start !== sel.end || sel.start === 0) return false;
 
+    const text = editor.textContent;
+    const pos = sel.start;
+    const lineStart = text.lastIndexOf("\n", pos - 1) + 1;
+    const before = text.slice(lineStart, pos);
+
+    // only act if everything before the caret on this line is spaces
+    if (!before.length || /[^ ]/.test(before)) return false;
+
+    const remove = before.length % INDENT.length || INDENT.length;
+    const p = pos - remove;
+    applyEdit(text.slice(0, p) + text.slice(pos), p, p, sel);
+    return true;
+  }
   // ---------- keyboard (capture phase on window: runs before every other handler) ----------
   window.addEventListener("keydown", e => {
     if (!editor.contains(e.target)) return;
@@ -713,6 +731,10 @@ document.addEventListener("selectionchange", () => {
     } else if (e.key === "Tab" && !mod && !e.altKey) {
       e.preventDefault(); e.stopImmediatePropagation();
       handleTab(e.shiftKey);
+    } else if (e.key === "Backspace" && !mod && !e.altKey && !e.shiftKey) {
+      if (handleBackspace()) {
+        e.preventDefault(); e.stopImmediatePropagation();
+      }
     }
   }, true);
 })();
