@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="ie=edge">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="https://www.w3schools.com/w3css/6/w3.css">
+  <script src="https://www.w3schools.com/lib/w3codecolor.js"></script>
+  <title>PyScript.js</title>
+  <style>
+@import url('https://fonts.googleapis.com/css2?family=Ubuntu+Mono:ital,wght@0,400;0,700;1,400;1,700&display=swap');
+</style>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: #1e1e1e;
+      color: #ddd;
+      font-family: system-ui, sans-serif;
+    }
+    header {
+      padding: 10px 16px;
+      background: #2d2d2d;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    header h1 { font-size: 16px; margin: 0 auto 0 0; }
+    button {
+      padding: 6px 16px;
+      border: 0;
+      border-radius: 4px;
+      background: #3a7afe;
+      color: #fff;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button.secondary { background: #555; }
+    main { flex: 1; display: flex; min-height: 0; }
+    .pane { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .pane + .pane { border-left: 1px solid #444; }
+    .label {
+      padding: 6px 12px;
+      font-size: 12px;
+      text-transform: uppercase;
+      color: #999;
+      background: #252525;
+    }
+
+    /* Shared by everything that must line up exactly */
+    .mono {
+      font-family: "Ubuntu Mono", Menlo, "DejaVu Sans Mono", monospace;
+      font-size: 20px;
+      line-height: 20px;
+      letter-spacing: 0;
+      tab-size: 4;
+      white-space: pre;
+      overflow-wrap: normal;
+    }
+
+    /* Editor: one scroll area holding the gutter and the code.
+       Light background because the W3 highlighter uses colors made for light themes. */
+    .editor {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      background: #f1f1f1;
+    }
+	#code {
+  caret-color: #f1f1f1;   /* hide the native caret */
+}
+
+#caret {
+  position: absolute;
+  top: 0; left: 0;
+  margin-top:5px;
+  width: 3px;                 /* <- caret width */
+  height: 18px;               /* <- caret height (line-height is 24px) */
+  background: #000;
+  pointer-events: none;
+  display: none;
+  z-index: 1;
+  animation: caret-blink 1s step-end infinite;
+}
+@keyframes caret-blink { 50% { opacity: 0; } }
+    .inner {
+      display: flex;
+      width: max-content;
+      min-width: 100%;
+      min-height: 100%;
+    }
+    .gutter {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      flex: none;
+      min-width: 52px;
+      padding: 16px 12px 12px 14px;
+      text-align: right;
+      color: #888;
+      background: #e8e8e8;
+      border-right: 1px solid #ccc;
+      user-select: none;
+    }
+    .code-wrap { position: relative; flex: 1 0 auto; }
+
+    /* Bottom layer: the W3 highlighted copy (overrides w3-code's own box styling
+       so it lines up exactly with the editable layer) */
+    #hl {
+      margin-top:-20px;
+      padding: 0px 24px 12px 12px;   /* must match #code exactly */
+      width: auto;
+      border: 0;
+      background: transparent;
+      color: #000;
+      font-family: "Ubuntu Mono", Menlo, "DejaVu Sans Mono", monospace;
+      font-size: 20px;
+      line-height: 20px;
+      letter-spacing: 0;
+      tab-size: 4;
+      white-space: pre;
+      word-wrap: normal;
+      overflow-wrap: normal;
+      pointer-events: none;
+    }
+    #hl span { font-family: inherit; font-size: inherit; }
+
+    /* Top layer: the editable div (text is transparent, only caret and selection show) */
+    #code {
+      position: absolute;
+      inset: 0;
+      margin: 0;
+      padding: 12px 24px 12px 12px;   /* must match #hl exactly */
+      border: 0;
+      outline: 0;
+      overflow: hidden;
+      background: transparent;
+      color: transparent;
+      caret-color: #f1f1f1;
+      cursor: text;
+    }
+    #code::selection { background: rgba(98, 122, 254, 0.0); 
+	
+
+	}
+
+    #output {
+      flex: 1;
+      margin: 0;
+      padding: 12px;
+      overflow: auto;
+      background: #1e1e1e;
+      color: #ddd;
+      white-space: pre-wrap;
+    }
+	.custom-highlight {
+    display: inline-block;
+    background: rgba(58, 122, 254, 0.35);
+    margin-top: 3px;
+    padding: 2px 4px;
+    border-radius: 4px;
+  }
+  </style>
+</head>
+<body>
+
+  <!-- Your HTML Code Goes Here -->
+  <header>
+    <h1>Python Playground</h1>
+    <span style="font-size:12px;color:#999">Ctrl+Enter to run</span>
+    <button id="run">Run ▶</button>
+    <button id="clear" class="secondary">Clear output</button>
+  </header>
+
+  <main>
+    <div class="pane">
+      <div class="label">Code</div>
+      <div class="editor" id="editor">
+        <div class="inner">
+          <div class="gutter mono" id="gutter">1</div>
+          <div class="code-wrap">
+            <!-- W3Schools highlighted layer (filled and colored by the script below) -->
+            <div id="hl" class="w3-code jsHigh notranslate" aria-hidden="true"></div>
+            <!-- Editable layer: no textarea -->
+            <div class="mono" id="code" contenteditable="plaintext-only"
+                 spellcheck="false" autocapitalize="off" autocorrect="off"
+                 role="textbox" aria-multiline="true"></div>
+				 <div id="caret"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="pane">
+      <div class="label">Output</div>
+      <pre class="mono" id="output">Loading Python...</pre>
+    </div>
+  </main>
+  <!-- End -->
+
+  <!-- Editor: W3 highlighting, line numbers, Tab and Ctrl+Enter -->
+  
+  <script>
+  (function () {
+    const code   = document.getElementById("code");
+    const hl     = document.getElementById("hl");
+    const gutter = document.getElementById("gutter");
+
+const KEYWORDS = [
+  "False","None","True","and","as","assert","async","await","break","class",
+  "continue","def","del","elif","else","except","finally","for","from",
+  "global","if","import","in","is","lambda","nonlocal","not","or","pass",
+  "raise","return","try","while","with","yield","match","case"
+];
+
+const BUILTINS = [
+  "print","len","range","int","float","str","bool","list","dict","set","tuple",
+  "open","input","type","isinstance","enumerate","zip","map","filter","sorted",
+  "sum","min","max","abs","any","all","reversed","super","repr","iter","next",
+  "self","cls"
+];
+
+// Order matters: the regex engine tries alternatives left to right at each position.
+const TOKEN_RE = new RegExp(
+  [
+    String.raw`(?<comment>#.*$)`,
+    String.raw`(?<triple>[rRbBuUfF]{0,2}(?:"""[\s\S]*?(?:"""|(?![\s\S]))|'''[\s\S]*?(?:'''|(?![\s\S]))))`,
+    String.raw`(?<string>[rRbBuUfF]{0,2}(?:"(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?))`,
+    String.raw`(?<decorator>@[A-Za-z_][\w.]*)`,
+    String.raw`\b(?<keyword>${KEYWORDS.join("|")})\b`,
+    String.raw`\b(?<builtin>${BUILTINS.join("|")})\b`,
+    String.raw`\b(?<number>0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d*)?(?:[eE][+-]?\d+)?j?)`,
+    String.raw`\b(?<func>[A-Za-z_]\w*)(?=\s*\()`
+  ].join("|"),
+  "gm"
+);
+
+const COLORS = {
+  comment:   "#6a9955",
+  triple:    "#ce9178",
+  string:    "#ce9178",
+  decorator: "#c586c0",
+  keyword:   "#569cd6",
+  builtin:   "#4ec9b0",
+  number:    "#b5cea8",
+  func:      "#dcdcaa"
+};
+
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function colorize(src) {
+  let out = "", last = 0;
+  for (const m of src.matchAll(TOKEN_RE)) {
+    out += esc(src.slice(last, m.index));
+    const type = Object.keys(m.groups).find(k => m.groups[k] !== undefined);
+    out += `<span style="color:${COLORS[type]}">${esc(m[0])}</span>`;
+    last = m.index + m[0].length;
+  }
+  return out + esc(src.slice(last));
+}
+
+let lastText = null;
+
+function update() {
+  const text = code.textContent;
+  if (text === lastText) return;
+  lastText = text;
+
+  hl.innerHTML = colorize(text) + "\n";
+
+  const n = text.split("\n").length;
+  gutter.textContent = Array.from({ length: n }, (_, i) => i + 1).join("\n");
+}
+
+setInterval(update, 1);
+update();
+
+    code.addEventListener("input", update);
+
+   code.addEventListener("keydown", e => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    document.getElementById("run").click();
+  }
+});
+
+    document.getElementById("clear").addEventListener("click", () => {
+      document.getElementById("output").textContent = "";
+    });
+const caret  = document.getElementById("caret");
+const wrap   = code.parentElement;
+const PAD_L  = 12, PAD_T = 12, LINE_H = 20;   // must match your CSS
+
+// Measure one character's width so the caret lines up with the text
+const probe = document.createElement("span");
+probe.className = "mono";
+probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
+probe.textContent = "0".repeat(100);
+wrap.appendChild(probe);
+const charW = () => probe.getBoundingClientRect().width / 100;
+
+function moveCaret() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount || !sel.isCollapsed || !code.contains(sel.anchorNode)) {
+    caret.style.display = "none";
+    return;
+  }
+
+  // Text before the caret gives us the line and column
+  const r = document.createRange();
+  r.selectNodeContents(code);
+  r.setEnd(sel.anchorNode, sel.anchorOffset);
+  const lines = r.toString().split("\n");
+  const line  = lines.length - 1;
+
+  let col = 0;                                   // expand tabs to tab-size 4
+  for (const ch of lines[line]) col = ch === "\t" ? col + 4 - (col % 4) : col + 1;
+
+  caret.style.display = "block";
+  const h = caret.offsetHeight;
+  caret.style.left = (PAD_L + col * charW()) + "px";
+  caret.style.top  = (PAD_T + line * LINE_H + (LINE_H - h) / 2) + "px";  // vertically centered
+
+  // Restart the blink so the caret is solid while you type or move
+  caret.style.animation = "none";
+  caret.offsetHeight;
+  caret.style.animation = "";
+}
+
+document.addEventListener("selectionchange", moveCaret);
+code.addEventListener("blur", () => { caret.style.display = "none"; });
+
+if (document.fonts) document.fonts.ready.then(moveCaret);
+    update();
+	
+  })();
+  
+  
+
+  
+  
+  </script>
+
+  <!-- Adding Scripts -->
+  <!-- Use it above all the Script Files to make use of python functions -->
+  <script src="./pyodide.js" charset="utf-8"></script>
+  <script src="./pyscript.js" charset="utf-8"></script>
+
+
+<script>
+const codeDiv = document.getElementById("code");
+let isDragging = false;
+let isUpdating = false;
+
+// Create a pointer-transparent overlay container in JS for live dragging
+const dragOverlay = document.createElement("div");
+dragOverlay.style.cssText = "position: fixed; inset: 0; pointer-events: none; z-index: 9999;";
+document.body.appendChild(dragOverlay);
+
+function clearDragOverlay() {
+  dragOverlay.innerHTML = "";
+}
+
+function renderDragOverlay() {
+  clearDragOverlay();
+  const selection = window.getSelection();
+  if (!selection.rangeCount || selection.isCollapsed) return;
+
+  const range = selection.getRangeAt(0);
+  if (!codeDiv.contains(range.commonAncestorContainer)) return;
+
+  // Draw a .custom-highlight box for every selected line rect while dragging
+  for (const rect of range.getClientRects()) {
+    if (rect.width === 0 || rect.height === 0) continue;
+
+    const span = document.createElement("span");
+    span.className = "custom-highlight";
+    span.style.position = "fixed";
+    span.style.left = `${rect.left}px`;
+    span.style.top = `${rect.top}px`;
+    span.style.width = `${rect.width}px`;
+    span.style.height = `${rect.height}px`;
+    span.style.margin = "0"; // Adjusts via top/height or keeps your exact CSS margin-top:
+    span.style.marginTop = getComputedStyle(document.body).getPropertyValue("--highlight-offset") || "5px";
+    span.style.boxSizing = "border-box";
+    span.style.pointerEvents = "none";
+
+    dragOverlay.appendChild(span);
+  }
+}
+
+function clearHighlights() {
+  const existing = codeDiv.querySelectorAll(".custom-highlight");
+  if (!existing.length) return;
+
+  existing.forEach((span) => {
+    const parent = span.parentNode;
+    while (span.firstChild) {
+      parent.insertBefore(span.firstChild, span);
+    }
+    parent.removeChild(span);
+  });
+  codeDiv.normalize();
+}
+
+function applyHighlight() {
+  if (isUpdating) return;
+  isUpdating = true;
+
+  const selection = window.getSelection();
+
+  if (!selection.rangeCount || selection.isCollapsed) {
+    clearHighlights();
+    isUpdating = false;
+    return;
+  }
+
+  const range = selection.getRangeAt(0);
+  if (!codeDiv.contains(range.commonAncestorContainer)) {
+    clearHighlights();
+    isUpdating = false;
+    return;
+  }
+
+  const preSelectionRange = range.cloneRange();
+  preSelectionRange.selectNodeContents(codeDiv);
+  preSelectionRange.setEnd(range.startContainer, range.startOffset);
+  const start = preSelectionRange.toString().length;
+  const end = start + range.toString().length;
+
+  clearHighlights();
+
+  const textNode = codeDiv.firstChild;
+  if (textNode && textNode.nodeType === Node.TEXT_NODE && end > start) {
+    const newRange = document.createRange();
+    newRange.setStart(textNode, start);
+    newRange.setEnd(textNode, end);
+
+    const span = document.createElement("span");
+    span.className = "custom-highlight";
+    newRange.surroundContents(span);
+
+    selection.removeAllRanges();
+    const restoredRange = document.createRange();
+    restoredRange.selectNodeContents(span);
+    selection.addRange(restoredRange);
+  }
+
+  isUpdating = false;
+}
+
+// 1. Unwrap span before typing/deleting so contenteditable doesn't clone styles
+codeDiv.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (["Shift", "Control", "Alt", "Meta", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+
+  const existing = codeDiv.querySelector(".custom-highlight");
+  if (!existing) return;
+
+  const selection = window.getSelection();
+  if (!selection.rangeCount) return;
+
+  const range = selection.getRangeAt(0);
+  const preRange = range.cloneRange();
+  preRange.selectNodeContents(codeDiv);
+  preRange.setEnd(range.startContainer, range.startOffset);
+  const start = preRange.toString().length;
+  const end = start + range.toString().length;
+
+  isUpdating = true;
+  clearHighlights();
+
+  const textNode = codeDiv.firstChild;
+  if (textNode && textNode.nodeType === Node.TEXT_NODE) {
+    const cleanRange = document.createRange();
+    cleanRange.setStart(textNode, Math.min(start, textNode.length));
+    cleanRange.setEnd(textNode, Math.min(end, textNode.length));
+    selection.removeAllRanges();
+    selection.addRange(cleanRange);
+  }
+  isUpdating = false;
+});
+
+// 2. Clean up any browser-injected inline styles on input
+codeDiv.addEventListener("input", () => {
+  clearHighlights();
+  codeDiv.querySelectorAll("span[style], font").forEach((el) => {
+    el.replaceWith(...el.childNodes);
+  });
+  codeDiv.normalize();
+});
+
+// 3. Start live custom overlay while dragging
+document.addEventListener("mousedown", () => {
+  isDragging = true;
+  clearHighlights();
+  clearDragOverlay();
+});
+
+// 4. Swap live overlay for the real wrapped span when mouse is released
+document.addEventListener("mouseup", () => {
+  isDragging = false;
+  clearDragOverlay();
+  applyHighlight();
+});
+
+// 5. Update live overlay during drag, or wrapped span during keyboard selection
+document.addEventListener("selectionchange", () => {
+  if (isDragging) {
+    renderDragOverlay();
+  } else {
+    applyHighlight();
+  }
+});
+</script>
+<script>
+(function () {
+  const editor = document.getElementById("code");
+  if (!editor) { console.error("[editor] #code not found"); return; }
+  console.log("[editor] undo/tab script loaded");
+
+  const INDENT = "    ";
+  const LIMIT  = 500;
+  const MERGE  = new Set(["insertText", "deleteContentBackward", "deleteContentForward"]);
+
+  // ---------- selection <-> character offsets ----------
+  function getOffsets() {
+    const sel = window.getSelection();
+    if (!sel.rangeCount || !editor.contains(sel.anchorNode)) return null;
+    const r = sel.getRangeAt(0);
+    const pre = document.createRange();
+    pre.selectNodeContents(editor);
+    pre.setEnd(r.startContainer, r.startOffset);
+    const start = pre.toString().length;
+    return { start, end: start + r.toString().length };
+  }
+
+  function setOffsets(start, end) {
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    let pos = 0, node, sN = null, sO = 0, eN = null, eO = 0, last = null;
+    while ((node = walker.nextNode())) {
+      last = node;
+      const len = node.nodeValue.length;
+      if (!sN && start <= pos + len) { sN = node; sO = start - pos; }
+      if (!eN && end   <= pos + len) { eN = node; eO = end - pos; break; }
+      pos += len;
+    }
+    const r = document.createRange();
+    if (!last) {
+      r.setStart(editor, 0); r.collapse(true);
+    } else {
+      if (!sN) { sN = last; sO = last.nodeValue.length; }
+      if (!eN) { eN = last; eO = last.nodeValue.length; }
+      r.setStart(sN, sO); r.setEnd(eN, eO);
+    }
+    const s = window.getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+  }
+
+  // ---------- history ----------
+  const t0 = editor.textContent;
+  const history = [{ text: t0, start: t0.length, end: t0.length, before: { start: 0, end: 0 } }];
+  let hIndex = 0, lastType = "", lastTime = 0, preSel = null;
+
+  function pushEntry(entry) {
+    history.length = hIndex + 1;
+    history.push(entry);
+    hIndex++;
+    if (history.length > LIMIT) { history.shift(); hIndex--; }
+  }
+
+  // If the text changed without us recording it, record it now
+  function commitPending() {
+    const text = editor.textContent;
+    const cur = history[hIndex];
+    if (text === cur.text) return;
+    const s = getOffsets() || { start: text.length, end: text.length };
+    pushEntry({ text, start: s.start, end: s.end, before: { start: cur.end, end: cur.end } });
+    lastType = "";
+  }
+
+  function setState(text, s, e) {
+    editor.textContent = text;
+    setOffsets(s, e);
+    lastType = "";
+  }
+
+  function undo() {
+    commitPending();
+    if (hIndex === 0) return;
+    const cur = history[hIndex];
+    hIndex--;
+    setState(history[hIndex].text, cur.before.start, cur.before.end);
+  }
+
+  function redo() {
+    commitPending();
+    if (hIndex >= history.length - 1) return;
+    hIndex++;
+    const e = history[hIndex];
+    setState(e.text, e.start, e.end);
+  }
+
+  // Record normal typing / deleting / pasting
+  editor.addEventListener("beforeinput", e => {
+    if (e.inputType === "historyUndo") { e.preventDefault(); undo(); return; }
+    if (e.inputType === "historyRedo") { e.preventDefault(); redo(); return; }
+    preSel = getOffsets();
+  });
+
+  editor.addEventListener("input", e => {
+    const text = editor.textContent;
+    const cur  = history[hIndex];
+    if (text === cur.text) return;
+
+    const sel  = getOffsets() || { start: text.length, end: text.length };
+    const type = e.inputType || "input";
+    const now  = Date.now();
+
+    if (hIndex > 0 && lastType === type && MERGE.has(type) && now - lastTime < 1000) {
+      history.length = hIndex + 1;
+      cur.text = text; cur.start = sel.start; cur.end = sel.end;
+    } else {
+      pushEntry({
+        text, start: sel.start, end: sel.end,
+        before: preSel || { start: cur.end, end: cur.end }
+      });
+    }
+    lastType = type;
+    lastTime = now;
+    preSel = null;
+  });
+
+  // ---------- Tab / Shift+Tab ----------
+  function mapPos(pos, lines, deltas, base) {
+    let ls = base, shift = 0;
+    for (let i = 0; i < lines.length; i++) {
+      if (ls > pos) break;
+      const d = deltas[i];
+      if (d > 0) { if (ls < pos) shift += d; }
+      else shift += Math.max(d, -(pos - ls));
+      ls += lines[i].length + 1;
+    }
+    return pos + shift;
+  }
+
+  function applyEdit(newText, s, e, before) {
+    editor.textContent = newText;
+    setOffsets(s, e);
+    pushEntry({ text: newText, start: s, end: e, before });
+    lastType = "";
+  }
+
+  function handleTab(shift) {
+    commitPending();
+    const sel = getOffsets();
+    if (!sel) return;
+    const text = editor.textContent;
+    const { start, end } = sel;
+
+    // Caret only: insert spaces
+    if (!shift && start === end) {
+      const p = start + INDENT.length;
+      applyEdit(text.slice(0, start) + INDENT + text.slice(end), p, p, sel);
+      return;
+    }
+
+    // Selection: indent / dedent every touched line
+    const lineStart = start === 0 ? 0 : text.lastIndexOf("\n", start - 1) + 1;
+    let e = end;
+    if (e > start && text[e - 1] === "\n") e--;
+    let blockEnd = text.indexOf("\n", e);
+    if (blockEnd === -1) blockEnd = text.length;
+
+    const lines = text.slice(lineStart, blockEnd).split("\n");
+    const out = [], deltas = [];
+    for (const l of lines) {
+      if (!shift) {
+        if (l.length) { out.push(INDENT + l); deltas.push(INDENT.length); }
+        else          { out.push(l);          deltas.push(0); }
+      } else {
+        const m = l.match(/^(\t| {1,4})/);
+        const r = m ? m[0].length : 0;
+        out.push(l.slice(r));
+        deltas.push(-r);
+      }
+    }
+    if (deltas.every(d => d === 0)) return;
+
+    const newText  = text.slice(0, lineStart) + out.join("\n") + text.slice(blockEnd);
+    const newStart = mapPos(start, lines, deltas, lineStart);
+    const newEnd   = mapPos(end,   lines, deltas, lineStart);
+    applyEdit(newText, newStart, newEnd, sel);
+  }
+
+  // ---------- keyboard (capture phase on window: runs before every other handler) ----------
+  window.addEventListener("keydown", e => {
+    if (!editor.contains(e.target)) return;
+    const mod = e.ctrlKey || e.metaKey;
+
+    if (mod && !e.altKey && e.code === "KeyZ") {
+      e.preventDefault(); e.stopImmediatePropagation();
+      e.shiftKey ? redo() : undo();
+    } else if (mod && !e.altKey && e.code === "KeyY") {
+      e.preventDefault(); e.stopImmediatePropagation();
+      redo();
+    } else if (e.key === "Tab" && !mod && !e.altKey) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      handleTab(e.shiftKey);
+    }
+  }, true);
+})();
+</script>
+<py-script>
+import sys, io, traceback, time
+from js import document
+try:
+    from pyodide.ffi import create_proxy
+except ImportError:
+    from pyodide import create_proxy
+
+TIME_LIMIT = 3  # seconds
+USER_FILE = "user_code"
+
+class TimeLimitExceeded(BaseException):
+    pass
+
+def run_code(event):
+    source = document.getElementById("code").textContent
+    buf = io.StringIO()
+    old_out, old_err = sys.stdout, sys.stderr
+    sys.stdout = sys.stderr = buf
+
+    deadline = time.time() + TIME_LIMIT
+
+    def tracer(frame, ev, arg):
+        # only watch the user's code, not Python internals
+        if frame.f_code.co_filename != USER_FILE:
+            return None
+        if time.time() > deadline:
+            raise TimeLimitExceeded()
+        return tracer
+
+    try:
+        code = compile(source, USER_FILE, "exec")
+        sys.settrace(tracer)
+        exec(code, {"__name__": "__main__"})
+    except TimeLimitExceeded:
+        print("\nTime limit exceeded (%ds). Program stopped." % TIME_LIMIT)
+    except BaseException as e:
+        tb = e.__traceback__
+        traceback.print_exception(type(e), e, tb.tb_next if tb else None)
+    finally:
+        sys.settrace(None)
+        sys.stdout, sys.stderr = old_out, old_err
+
+    result = buf.getvalue()
+    document.getElementById("output").textContent = result if result else "(no output)"
+
+document.getElementById("run").addEventListener("click", create_proxy(run_code))
+document.getElementById("output").textContent = "Ready. Press Run."
+</py-script>
+</body>
+</html>
