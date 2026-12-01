@@ -336,6 +336,7 @@ document.addEventListener("selectionchange", moveCaret);
 code.addEventListener("blur", () => { caret.style.display = "none"; });
 
 if (document.fonts) document.fonts.ready.then(moveCaret);
+	  window.moveCaret = moveCaret;
     update();
 	
   })();
@@ -737,6 +738,17 @@ document.addEventListener("selectionchange", () => {
       }
     }
   }, true);
+})();
+</script>
+	<script>
+(function () {
+  const code = document.getElementById("code");
+  const refresh = () => requestAnimationFrame(() => window.moveCaret && window.moveCaret());
+
+  document.addEventListener("mouseup", refresh);   // after applyHighlight has finished
+  code.addEventListener("focus", refresh);
+  code.addEventListener("keyup", refresh);
+  code.addEventListener("input", refresh);
 })();
 </script>
 <py-script>
