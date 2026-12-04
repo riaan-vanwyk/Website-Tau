@@ -687,7 +687,8 @@ Date: 2026/07/13<br></i>
       
       
 <script>
-window.addEventListener('DOMContentLoaded', () => {
+	(() => {
+  // 1. Inject CSS to hide native scrollbars and style the custom scrollbar
   const style = document.createElement('style');
   style.textContent = `
     * {
@@ -697,166 +698,121 @@ window.addEventListener('DOMContentLoaded', () => {
     *::-webkit-scrollbar {
       display: none !important;
     }
+    #custom-scroll-track {
+      position: fixed;
+      top: 4px;
+      right: 4px;
+      width: 8px;
+      height: calc(100vh - 8px);
+      background: rgba(0, 0, 0, 0.08);
+      border-radius: 99px;
+      z-index: 999999;
+      transition: width 0.15s ease, background 0.15s ease;
+    }
+    #custom-scroll-track:hover,
+    #custom-scroll-track.dragging {
+      width: 12px;
+      background: rgba(0, 0, 0, 0.15);
+    }
+    #custom-scroll-thumb {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      background: rgba(90, 90, 90, 0.7);
+      border-radius: 99px;
+      cursor: grab;
+      user-select: none;
+      transition: background 0.15s ease;
+    }
+    #custom-scroll-thumb:hover,
+    #custom-scroll-track.dragging #custom-scroll-thumb {
+      background: rgba(40, 40, 40, 0.9);
+    }
+    #custom-scroll-track.dragging #custom-scroll-thumb {
+      cursor: grabbing;
+    }
   `;
   document.head.appendChild(style);
 
-  const THUMB_HEIGHT = 50;
+  // 2. Create the custom scrollbar track and thumb elements
+  const track = document.createElement('div');
+  track.id = 'custom-scroll-track';
 
-  const track = document.createElement('span');
-  track.style.cssText = `
-    position: fixed !important;
-    top: 8px !important;
-    bottom: 8px !important;
-    right: 6px !important;
-    width: 8px !important;
-    background-color: rgba(255, 255, 255, 0.12) !important;
-    border-radius: 999px !important;
-    z-index: 2147483647 !important;
-    display: block !important;
-    transition: none !important;
-  `;
-
-  const thumb = document.createElement('span');
-  thumb.style.cssText = `
-    position: absolute !important;
-    top: 0px !important;
-    left: 0px !important;
-    width: 100% !important;
-    height: ${THUMB_HEIGHT}px !important;
-    background-color: #33a6ff !important;
-    border-radius: 999px !important;
-    cursor: grab !important;
-    user-select: none !important;
-    display: block !important;
-    transition: none !important;
-  `;
+  const thumb = document.createElement('div');
+  thumb.id = 'custom-scroll-thumb';
 
   track.appendChild(thumb);
   document.body.appendChild(track);
 
-  const content = document.querySelector('center') || document.body;
-  content.style.setProperty('transition', 'none', 'important');
+  // 3. Sync thumb size and position with the page scroll
+  const updateScrollbar = () => {
+    const docHeight = document.documentElement.scrollHeight;
+    const winHeight = window.innerHeight;
 
-  let currentY = 0;
-  let maxScroll = 0;
-
-  const measurePage = () => {
-    const prevTransform = content.style.transform;
-    content.style.transform = 'translateY(0px)';
-
-    let lowestBottom = 0;
-    content.querySelectorAll('img, button, span, p, div, section').forEach((el) => {
-      const rect = el.getBoundingClientRect();
-      if (rect.height > 0 && rect.bottom > lowestBottom) {
-        lowestBottom = rect.bottom;
-      }
-    });
-
-    content.style.transform = prevTransform;
-    maxScroll = Math.max(Math.ceil(lowestBottom - window.innerHeight + 40), 0);
-    track.style.setProperty('display', maxScroll <= 0 ? 'none' : 'block', 'important');
-  };
-
-  const applyScroll = (newY) => {
-    currentY = Math.min(Math.max(newY, 0), maxScroll);
-    content.style.transform = `translateY(${-currentY}px)`;
-    if (maxScroll <= 0) return;
-
-    const trackH = track.getBoundingClientRect().height;
-    const thumbTop = (currentY / maxScroll) * (trackH - THUMB_HEIGHT);
-    thumb.style.setProperty('transform', `translateY(${thumbTop}px)`, 'important');
-  };
-
-  // Mouse wheel
-  window.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    applyScroll(currentY + e.deltaY);
-  }, { passive: false });
-
-  // Touch scroll
-  let touchStartY = 0;
-  let isTouchingThumb = false;
-
-  window.addEventListener('touchstart', (e) => {
-    if (!isTouchingThumb) touchStartY = e.touches[0].clientY;
-  }, { passive: true });
-
-  window.addEventListener('touchmove', (e) => {
-    if (isTouchingThumb) return;
-    const deltaY = touchStartY - e.touches[0].clientY;
-    touchStartY = e.touches[0].clientY;
-    applyScroll(currentY + deltaY);
-  }, { passive: true });
-
-  // Drag pill (mouse + touch)
-  let isDragging = false;
-  let dragStartY = 0;
-  let dragStartScroll = 0;
-
-  const startDrag = (clientY) => {
-    isDragging = true;
-    dragStartY = clientY;
-    dragStartScroll = currentY;
-    thumb.style.setProperty('cursor', 'grabbing', 'important');
-  };
-
-  const moveDrag = (clientY) => {
-    if (!isDragging) return;
-    const deltaY = clientY - dragStartY;
-    const scrollableTrack = track.getBoundingClientRect().height - THUMB_HEIGHT;
-    if (scrollableTrack > 0) {
-      applyScroll(dragStartScroll + (deltaY / scrollableTrack) * maxScroll);
+    // Hide custom scrollbar if page doesn't overflow
+    if (docHeight <= winHeight) {
+      track.style.display = 'none';
+      return;
     }
+    track.style.display = 'block';
+
+    const trackHeight = track.clientHeight;
+    const thumbHeight = Math.max((winHeight / docHeight) * trackHeight, 30); // Min height 30px
+    const maxScroll = docHeight - winHeight;
+    const scrollRatio = window.scrollY / maxScroll;
+    const thumbTop = scrollRatio * (trackHeight - thumbHeight);
+
+    thumb.style.height = `${thumbHeight}px`;
+    thumb.style.transform = `translateY(${thumbTop}px)`;
   };
 
-  const endDrag = () => {
+  // 4. Handle click-and-drag on the thumb
+  let isDragging = false;
+  let startY = 0;
+  let startScrollY = 0;
+
+  thumb.addEventListener('mousedown', (e) => {
+    isDragging = true;
+    startY = e.clientY;
+    startScrollY = window.scrollY;
+    track.classList.add('dragging');
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    const deltaY = e.clientY - startY;
+    const trackHeight = track.clientHeight;
+    const thumbHeight = thumb.clientHeight;
+    const scrollableTrack = trackHeight - thumbHeight;
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+
+    const scrollDelta = (deltaY / scrollableTrack) * maxScroll;
+    window.scrollTo(0, startScrollY + scrollDelta);
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!isDragging) return;
     isDragging = false;
-    isTouchingThumb = false;
-    thumb.style.setProperty('cursor', 'grab', 'important');
-  };
+    track.classList.remove('dragging');
+  });
 
-  thumb.addEventListener('mousedown', (e) => { e.preventDefault(); startDrag(e.clientY); });
-  window.addEventListener('mousemove', (e) => moveDrag(e.clientY));
-  window.addEventListener('mouseup', endDrag);
-
-  thumb.addEventListener('touchstart', (e) => { e.stopPropagation(); isTouchingThumb = true; startDrag(e.touches[0].clientY); }, { passive: true });
-  window.addEventListener('touchmove', (e) => { if (isTouchingThumb) moveDrag(e.touches[0].clientY); }, { passive: true });
-  window.addEventListener('touchend', endDrag);
-
-  // Click track to jump
+  // 5. Handle clicking directly on the track to jump
   track.addEventListener('mousedown', (e) => {
     if (e.target === thumb) return;
     const rect = track.getBoundingClientRect();
-    const clickRatio = Math.min(Math.max((e.clientY - rect.top) / rect.height, 0), 1);
-    applyScroll(clickRatio * maxScroll);
+    const clickRatio = (e.clientY - rect.top) / rect.height;
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    window.scrollTo({ top: clickRatio * maxScroll, behavior: 'smooth' });
   });
 
-  // Keyboard navigation
-  window.addEventListener('keydown', (e) => {
-    if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
-    const step = 80;
-    const page = window.innerHeight * 0.85;
-    if (e.key === 'ArrowDown') applyScroll(currentY + step);
-    else if (e.key === 'ArrowUp') applyScroll(currentY - step);
-    else if (e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey)) applyScroll(currentY + page);
-    else if (e.key === 'PageUp' || (e.key === ' ' && e.shiftKey)) applyScroll(currentY - page);
-    else if (e.key === 'Home') applyScroll(0);
-    else if (e.key === 'End') applyScroll(maxScroll);
-  });
+  // 6. Listen for scroll, resize, and DOM content changes
+  window.addEventListener('scroll', updateScrollbar, { passive: true });
+  window.addEventListener('resize', updateScrollbar);
+  new ResizeObserver(updateScrollbar).observe(document.body);
 
-  const refresh = () => {
-    measurePage();
-    applyScroll(currentY);
-  };
-
-  window.addEventListener('resize', refresh);
-  window.addEventListener('load', refresh);
-  document.querySelectorAll('img').forEach((img) => {
-    if (!img.complete) img.addEventListener('load', refresh);
-  });
-
-  refresh();
-});
+  updateScrollbar();
+})();
 </script>
 
 			<script>
