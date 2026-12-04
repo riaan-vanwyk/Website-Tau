@@ -688,7 +688,7 @@ Date: 2026/07/13<br></i>
       
 <script>
 window.addEventListener('DOMContentLoaded', () => {
-  // 1. Hide native scrollbars
+  // 1. Style ONLY the custom scrollbar elements (using inline styles to beat * { background-color !important })
   const style = document.createElement('style');
   style.textContent = `
     * {
@@ -708,7 +708,7 @@ window.addEventListener('DOMContentLoaded', () => {
     top: 6px !important;
     right: 6px !important;
     width: 8px !important;
-    height: calc(100% - 12px) !important;
+    height: calc(100vh - 12px) !important;
     background-color: rgba(255, 255, 255, 0.1) !important;
     border-radius: 999px !important;
     z-index: 2147483647 !important;
@@ -733,50 +733,44 @@ window.addEventListener('DOMContentLoaded', () => {
   track.appendChild(thumb);
   document.body.appendChild(track);
 
+  // Target your main page wrapper (falls back to body if not found)
   const content = document.querySelector('center') || document.body;
   let currentY = 0;
-  let cachedMaxScroll = 0;
-  let cachedThumbHeight = 50;
-  let lastWidth = window.innerWidth;
 
-  // 3. Measure true visual bottom ONLY when layout/images change (not during scroll)
-  const recalculateBounds = () => {
-    const viewHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  // 3. Measure true visual bottom of all elements inside your page
+  const getMaxScroll = () => {
     let lowestBottom = 0;
-
     content.querySelectorAll('*').forEach((el) => {
       const rect = el.getBoundingClientRect();
+      // Undo current transform offset to get true un-scrolled bottom
       const trueBottom = rect.bottom + currentY;
       if (trueBottom > lowestBottom) {
         lowestBottom = trueBottom;
       }
     });
+    return Math.max(Math.ceil(lowestBottom - window.innerHeight + 40), 0);
+  };
 
-    cachedMaxScroll = Math.max(Math.ceil(lowestBottom - viewHeight + 40), 0);
+  // 4. Apply scroll position and update thumb
+  const applyScroll = (newY) => {
+    const maxScroll = getMaxScroll();
+    currentY = Math.min(Math.max(newY, 0), maxScroll);
 
-    if (cachedMaxScroll <= 0) {
+    content.style.transform = `translateY(${-currentY}px)`;
+
+    if (maxScroll <= 0) {
       track.style.setProperty('display', 'none', 'important');
       return;
     }
     track.style.setProperty('display', 'block', 'important');
 
     const trackHeight = track.clientHeight;
-    const totalHeight = viewHeight + cachedMaxScroll;
-    cachedThumbHeight = Math.max((viewHeight / totalHeight) * trackHeight, 36);
-    thumb.style.setProperty('height', `${cachedThumbHeight}px`, 'important');
-  };
+    const totalHeight = window.innerHeight + maxScroll;
+    const thumbHeight = Math.max((0, 36);
+    const ratio = currentY / maxScroll;
+    const thumbTop = ratio * (trackHeight - thumbHeight);
 
-  // 4. Move content & pill using cached dimensions (prevents mobile pill stretching)
-  const applyScroll = (newY) => {
-    currentY = Math.min(Math.max(newY, 0), cachedMaxScroll);
-    content.style.transform = `translateY(${-currentY}px)`;
-
-    if (cachedMaxScroll <= 0) return;
-
-    const trackHeight = track.clientHeight;
-    const ratio = currentY / cachedMaxScroll;
-    const thumbTop = ratio * (trackHeight - cachedThumbHeight);
-
+    thumb.style.setProperty('height', `${thumbHeight}px`, 'important');
     thumb.style.setProperty('transform', `translateY(${thumbTop}px)`, 'important');
   };
 
@@ -798,7 +792,7 @@ window.addEventListener('DOMContentLoaded', () => {
     applyScroll(currentY + deltaY);
   }, { passive: true });
 
-  // 7. Keyboard navigation
+  // 7. Keyboard navigation (Arrow keys, PageUp/Down, Space, Home/End)
   window.addEventListener('keydown', (e) => {
     if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
     const step = 80;
@@ -808,7 +802,7 @@ window.addEventListener('DOMContentLoaded', () => {
     else if (e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey)) applyScroll(currentY + page);
     else if (e.key === 'PageUp' || (e.key === ' ' && e.shiftKey)) applyScroll(currentY - page);
     else if (e.key === 'Home') applyScroll(0);
-    else if (e.key === 'End') applyScroll(cachedMaxScroll);
+    else if (e.key === 'End') applyScroll(getMaxScroll());
   });
 
   // 8. Thumb drag interaction
@@ -832,9 +826,9 @@ window.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('mousemove', (e) => {
     if (!isDragging) return;
     const deltaY = e.clientY - dragStartY;
-    const scrollableTrack = track.clientHeight - cachedThumbHeight;
+    const scrollableTrack = track.clientHeight - thumb.clientHeight;
     if (scrollableTrack <= 0) return;
-    applyScroll(dragStartScroll + (deltaY / scrollableTrack) * cachedMaxScroll);
+    applyScroll(dragStartScroll + (deltaY / scrollableTrack) * getMaxScroll());
   });
 
   window.addEventListener('mouseup', () => {
@@ -849,31 +843,16 @@ window.addEventListener('DOMContentLoaded', () => {
     if (e.target === thumb) return;
     const rect = track.getBoundingClientRect();
     const clickRatio = Math.min(Math.max((e.clientY - rect.top) / rect.height, 0), 1);
-    applyScroll(clickRatio * cachedMaxScroll);
+    applyScroll(clickRatio * getMaxScroll());
   });
 
-  // 10. Recalculate bounds on image loads or true screen width changes (ignore mobile URL bar height jitter)
-  window.addEventListener('resize', () => {
-    if (window.innerWidth !== lastWidth) {
-      lastWidth = window.innerWidth;
-      recalculateBounds();
-    }
-    applyScroll(currentY);
-  });
-
-  window.addEventListener('load', () => {
-    recalculateBounds();
-    applyScroll(currentY);
-  });
-
+  // 10. Recalculate when images load or window resizes
+  window.addEventListener('resize', () => applyScroll(currentY));
+  window.addEventListener('load', () => applyScroll(currentY));
   document.querySelectorAll('img').forEach((img) => {
-    img.addEventListener('load', () => {
-      recalculateBounds();
-      applyScroll(currentY);
-    });
+    img.addEventListener('load', () => applyScroll(currentY));
   });
 
-  recalculateBounds();
   applyScroll(0);
 });
 </script>
