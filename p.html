@@ -479,7 +479,158 @@ body {
         "
       >
 
+<script>
+(() => {
+  // 1. Hide native scrollbars everywhere (desktop & mobile) and hide the old off-screen .scrollbar
+  const style = document.createElement('style');
+  style.textContent = `
+    * {
+      -ms-overflow-style: none !important;
+      scrollbar-width: none !important;
+    }
+    *::-webkit-scrollbar {
+      display: none !important;
+    }
+    .scrollbar {
+      display: none !important;
+    }
+    #custom-scroll-track {
+      position: fixed !important;
+      top: 6px !important;
+      bottom: 6px !important;
+      right: 6px !important;
+      width: 8px !important;
+      background-color: rgba(255, 255, 255, 0.12) !important;
+      border-radius: 999px !important;
+      z-index: 2147483647 !important;
+      display: block !important;
+      transition: width 0.15s ease, background-color 0.15s ease !important;
+    }
+    #custom-scroll-track:hover,
+    #custom-scroll-track.dragging {
+      width: 12px !important;
+      background-color: rgba(255, 255, 255, 0.2) !important;
+    }
+    #custom-scroll-thumb {
+      position: absolute !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 100% !important;
+      height: 50px !important;
+      background-color: #33a6ff !important;
+      border-radius: 999px !important;
+      cursor: grab !important;
+      user-select: none !important;
+      display: block !important;
+      transition: background-color 0.15s ease !important;
+    }
+    #custom-scroll-thumb:hover,
+    #custom-scroll-track.dragging #custom-scroll-thumb {
+      background-color: #66bdff !important;
+    }
+    #custom-scroll-track.dragging #custom-scroll-thumb {
+      cursor: grabbing !important;
+    }
+  `;
+  document.head.appendChild(style);
 
+  // 2. Create the custom scrollbar track and 50px thumb
+  const track = document.createElement('div');
+  track.id = 'custom-scroll-track';
+
+  const thumb = document.createElement('div');
+  thumb.id = 'custom-scroll-thumb';
+
+  track.appendChild(thumb);
+  document.body.appendChild(track);
+
+  const THUMB_HEIGHT = 50;
+
+  const getMaxScroll = () => {
+    return Math.max(
+      document.documentElement.scrollHeight - window.innerHeight,
+      document.body.scrollHeight - window.innerHeight,
+      0
+    );
+  };
+
+  // 3. Sync the 50px pill with native scroll position
+  const updateScrollbar = () => {
+    const maxScroll = getMaxScroll();
+
+    if (maxScroll <= 1) {
+      track.style.setProperty('display', 'none', 'important');
+      return;
+    }
+    track.style.setProperty('display', 'block', 'important');
+
+    const trackHeight = track.getBoundingClientRect().height;
+    const scrollTop = window.scrollY || document.documentElement.scrollTop;
+    const scrollRatio = Math.min(Math.max(scrollTop / maxScroll, 0), 1);
+    const thumbTop = scrollRatio * (trackHeight - THUMB_HEIGHT);
+
+    thumb.style.setProperty('height', `${THUMB_HEIGHT}px`, 'important');
+    thumb.style.setProperty('transform', `translateY(${thumbTop}px)`, 'important');
+  };
+
+  // 4. Dragging (mouse + touch)
+  let isDragging = false;
+  let startY = 0;
+  let startScrollY = 0;
+
+  const startDrag = (clientY) => {
+    isDragging = true;
+    startY = clientY;
+    startScrollY = window.scrollY || document.documentElement.scrollTop;
+    track.classList.add('dragging');
+  };
+
+  const moveDrag = (clientY) => {
+    if (!isDragging) return;
+    const deltaY = clientY - startY;
+    const scrollableTrack = track.getBoundingClientRect().height - THUMB_HEIGHT;
+    if (scrollableTrack <= 0) return;
+
+    const maxScroll = getMaxScroll();
+    window.scrollTo(0, startScrollY + (deltaY / scrollableTrack) * maxScroll);
+  };
+
+  const endDrag = () => {
+    if (!isDragging) return;
+    isDragging = false;
+    track.classList.remove('dragging');
+  };
+
+  thumb.addEventListener('mousedown', (e) => { e.preventDefault(); startDrag(e.clientY); });
+  window.addEventListener('mousemove', (e) => moveDrag(e.clientY));
+  window.addEventListener('mouseup', endDrag);
+
+  thumb.addEventListener('touchstart', (e) => { startDrag(e.touches[0].clientY); }, { passive: true });
+  window.addEventListener('touchmove', (e) => { moveDrag(e.touches[0].clientY); }, { passive: true });
+  window.addEventListener('touchend', endDrag);
+
+  // 5. Click track to jump
+  track.addEventListener('mousedown', (e) => {
+    if (e.target === thumb) return;
+    const rect = track.getBoundingClientRect();
+    const clickRatio = Math.min(Math.max((e.clientY - rect.top) / rect.height, 0), 1);
+    window.scrollTo({ top: clickRatio * getMaxScroll(), behavior: 'smooth' });
+  });
+
+  // 6. Recalculate on scroll, resize, and when #Iframe resizes via postMessage
+  window.addEventListener('scroll', updateScrollbar, { passive: true });
+  window.addEventListener('resize', updateScrollbar);
+  window.addEventListener('load', updateScrollbar);
+  window.addEventListener('message', (event) => {
+    if (event.data?.type === 'setIframeHeight') {
+      requestAnimationFrame(updateScrollbar);
+    }
+  });
+  new ResizeObserver(updateScrollbar).observe(document.body);
+
+  updateScrollbar();
+})();
+</script>
                   <script>
             document.getElementById('contactForm').addEventListener('submit', function(event) {
   // Prevent the default browser form submission (the ghost reload)
