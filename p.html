@@ -481,7 +481,7 @@ body {
 
 <script>
 (() => {
-  // 1. Hide native scrollbars everywhere (desktop & mobile) and hide the old off-screen .scrollbar
+  // 1. Hide native scrollbars everywhere and hide the old off-screen .scrollbar
   const style = document.createElement('style');
   style.textContent = `
     * {
@@ -546,12 +546,19 @@ body {
 
   const THUMB_HEIGHT = 50;
 
+  // Measure the EXACT browser max scroll (accounts for body margin-top: -360px)
   const getMaxScroll = () => {
-    return Math.max(
-      document.documentElement.scrollHeight - window.innerHeight,
-      document.body.scrollHeight - window.innerHeight,
-      0
-    );
+    const doc = document.documentElement;
+    // Standard browser max scroll
+    const standardMax = doc.scrollHeight - doc.clientHeight;
+    // Actual visual bottom of the page accounting for negative body margin-top
+    const bodyRect = document.body.getBoundingClientRect();
+    const visualMax = Math.ceil(bodyRect.bottom + window.scrollY - doc.clientHeight);
+    // Use the smaller valid positive bound so negative margins don't inflate maxScroll
+    if (visualMax > 0 && visualMax < standardMax) {
+      return visualMax;
+    }
+    return Math.max(standardMax, 0);
   };
 
   // 3. Sync the 50px pill with native scroll position
