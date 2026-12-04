@@ -683,11 +683,11 @@ Date: 2026/07/13<br></i>
       
       </div>
 
-      
+		</section> </body>
       
       
 <script>
-	(() => {
+(() => {
   // 1. Inject CSS to hide native scrollbars and style the custom scrollbar
   const style = document.createElement('style');
   style.textContent = `
@@ -699,38 +699,41 @@ Date: 2026/07/13<br></i>
       display: none !important;
     }
     #custom-scroll-track {
-      position: fixed;
-      top: 4px;
-      right: 4px;
-      width: 8px;
-      height: calc(100vh - 8px);
-      background: rgba(0, 0, 0, 0.08);
-      border-radius: 99px;
-      z-index: 999999;
-      transition: width 0.15s ease, background 0.15s ease;
+      position: fixed !important;
+      top: 4px !important;
+      right: 4px !important;
+      width: 8px !important;
+      height: calc(100vh - 8px) !important;
+      background-color: rgba(255, 255, 255, 0.12) !important;
+      border-radius: 99px !important;
+      z-index: 999999 !important;
+      display: block !important;
+      transition: width 0.15s ease, background-color 0.15s ease !important;
     }
     #custom-scroll-track:hover,
     #custom-scroll-track.dragging {
-      width: 12px;
-      background: rgba(0, 0, 0, 0.15);
+      width: 12px !important;
+      background-color: rgba(255, 255, 255, 0.2) !important;
     }
     #custom-scroll-thumb {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      background: rgba(90, 90, 90, 0.7);
-      border-radius: 99px;
-      cursor: grab;
-      user-select: none;
-      transition: background 0.15s ease;
+      position: absolute !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 100% !important;
+      height: 50px !important;
+      background-color: #33a6ff !important;
+      border-radius: 99px !important;
+      cursor: grab !important;
+      user-select: none !important;
+      display: block !important;
+      transition: background-color 0.15s ease !important;
     }
     #custom-scroll-thumb:hover,
     #custom-scroll-track.dragging #custom-scroll-thumb {
-      background: rgba(40, 40, 40, 0.9);
+      background-color: #66bdff !important;
     }
     #custom-scroll-track.dragging #custom-scroll-thumb {
-      cursor: grabbing;
+      cursor: grabbing !important;
     }
   `;
   document.head.appendChild(style);
@@ -745,27 +748,49 @@ Date: 2026/07/13<br></i>
   track.appendChild(thumb);
   document.body.appendChild(track);
 
-  // 3. Sync thumb size and position with the page scroll
-  const updateScrollbar = () => {
-    const docHeight = document.documentElement.scrollHeight;
-    const winHeight = window.innerHeight;
+  const content = document.querySelector('center') || document.body;
+  let scrollY = 0;
 
-    // Hide custom scrollbar if page doesn't overflow
-    if (docHeight <= winHeight) {
-      track.style.display = 'none';
-      return;
-    }
-    track.style.display = 'block';
+  const getMaxScroll = () => {
+    const prev = content.style.transform;
+    content.style.transform = 'translateY(0px)';
+    let bottom = 0;
+    content.querySelectorAll('img, button, span, p, div, section').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > bottom) bottom = r.bottom;
+    });
+    content.style.transform = prev;
+    return Math.max(Math.ceil(bottom - window.innerHeight + 40), 1);
+  };
+
+  // 3. Sync thumb position with the page scroll (fixed 50px height)
+  const updateScrollbar = (newY = scrollY) => {
+    const maxScroll = getMaxScroll();
+    scrollY = Math.min(Math.max(newY, 0), maxScroll);
+    content.style.transform = `translateY(${-scrollY}px)`;
 
     const trackHeight = track.clientHeight;
-    const thumbHeight = Math.max((winHeight / docHeight) * trackHeight, 30); // Min height 30px
-    const maxScroll = docHeight - winHeight;
-    const scrollRatio = window.scrollY / maxScroll;
+    const thumbHeight = 50;
+    const scrollRatio = scrollY / maxScroll;
     const thumbTop = scrollRatio * (trackHeight - thumbHeight);
 
     thumb.style.height = `${thumbHeight}px`;
     thumb.style.transform = `translateY(${thumbTop}px)`;
   };
+
+  // Mouse wheel & touch support (needed because html has overflow: hidden)
+  window.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    updateScrollbar(scrollY + e.deltaY);
+  }, { passive: false });
+
+  let touchY = 0;
+  window.addEventListener('touchstart', (e) => { touchY = e.touches[0].clientY; }, { passive: true });
+  window.addEventListener('touchmove', (e) => {
+    const delta = touchY - e.touches[0].clientY;
+    touchY = e.touches[0].clientY;
+    updateScrollbar(scrollY + delta);
+  }, { passive: true });
 
   // 4. Handle click-and-drag on the thumb
   let isDragging = false;
@@ -775,7 +800,7 @@ Date: 2026/07/13<br></i>
   thumb.addEventListener('mousedown', (e) => {
     isDragging = true;
     startY = e.clientY;
-    startScrollY = window.scrollY;
+    startScrollY = scrollY;
     track.classList.add('dragging');
   });
 
@@ -783,12 +808,12 @@ Date: 2026/07/13<br></i>
     if (!isDragging) return;
     const deltaY = e.clientY - startY;
     const trackHeight = track.clientHeight;
-    const thumbHeight = thumb.clientHeight;
+    const thumbHeight = 50;
     const scrollableTrack = trackHeight - thumbHeight;
-    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    const maxScroll = getMaxScroll();
 
     const scrollDelta = (deltaY / scrollableTrack) * maxScroll;
-    window.scrollTo(0, startScrollY + scrollDelta);
+    updateScrollbar(startScrollY + scrollDelta);
   });
 
   window.addEventListener('mouseup', () => {
@@ -802,16 +827,16 @@ Date: 2026/07/13<br></i>
     if (e.target === thumb) return;
     const rect = track.getBoundingClientRect();
     const clickRatio = (e.clientY - rect.top) / rect.height;
-    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-    window.scrollTo({ top: clickRatio * maxScroll, behavior: 'smooth' });
+    const maxScroll = getMaxScroll();
+    updateScrollbar(clickRatio * maxScroll);
   });
 
-  // 6. Listen for scroll, resize, and DOM content changes
-  window.addEventListener('scroll', updateScrollbar, { passive: true });
-  window.addEventListener('resize', updateScrollbar);
-  new ResizeObserver(updateScrollbar).observe(document.body);
+  // 6. Listen for resize and image loads
+  window.addEventListener('resize', () => updateScrollbar(scrollY));
+  window.addEventListener('load', () => updateScrollbar(scrollY));
+  new ResizeObserver(() => updateScrollbar(scrollY)).observe(document.body);
 
-  updateScrollbar();
+  updateScrollbar(0);
 })();
 </script>
 
