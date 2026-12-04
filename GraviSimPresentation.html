@@ -688,7 +688,6 @@ Date: 2026/07/13<br></i>
       
 <script>
 window.addEventListener('DOMContentLoaded', () => {
-  // 1. Hide native scrollbars
   const style = document.createElement('style');
   style.textContent = `
     * {
@@ -701,7 +700,8 @@ window.addEventListener('DOMContentLoaded', () => {
   `;
   document.head.appendChild(style);
 
-  // 2. Use <span> instead of <div> so global `div { display: inline; transition: all 0.3s; }` never affects it
+  const THUMB_HEIGHT = 50;
+
   const track = document.createElement('span');
   track.style.cssText = `
     position: fixed !important;
@@ -714,7 +714,6 @@ window.addEventListener('DOMContentLoaded', () => {
     z-index: 2147483647 !important;
     display: block !important;
     transition: none !important;
-    pointer-events: auto !important;
   `;
 
   const thumb = document.createElement('span');
@@ -723,14 +722,13 @@ window.addEventListener('DOMContentLoaded', () => {
     top: 0px !important;
     left: 0px !important;
     width: 100% !important;
-    height: 60px !important;
+    height: ${THUMB_HEIGHT}px !important;
     background-color: #33a6ff !important;
     border-radius: 999px !important;
     cursor: grab !important;
     user-select: none !important;
     display: block !important;
     transition: none !important;
-    will-change: transform !important;
   `;
 
   track.appendChild(thumb);
@@ -738,12 +736,10 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const content = document.querySelector('center') || document.body;
   content.style.setProperty('transition', 'none', 'important');
-  content.style.setProperty('will-change', 'transform', 'important');
 
   let currentY = 0;
   let maxScroll = 0;
 
-  // 3. Measure true un-scrolled height cleanly by temporarily resetting transform during measurement
   const measurePage = () => {
     const prevTransform = content.style.transform;
     content.style.transform = 'translateY(0px)';
@@ -757,47 +753,32 @@ window.addEventListener('DOMContentLoaded', () => {
     });
 
     content.style.transform = prevTransform;
-
-    const viewH = window.innerHeight;
-    maxScroll = Math.max(Math.ceil(lowestBottom - viewH + 40), 0);
-
-    if (maxScroll <= 0) {
-      track.style.setProperty('display', 'none', 'important');
-    } else {
-      track.style.setProperty('display', 'block', 'important');
-    }
+    maxScroll = Math.max(Math.ceil(lowestBottom - window.innerHeight + 40), 0);
+    track.style.setProperty('display', maxScroll <= 0 ? 'none' : 'block', 'important');
   };
 
-  // 4. Update scroll position and pill position/size deterministically
   const applyScroll = (newY) => {
     currentY = Math.min(Math.max(newY, 0), maxScroll);
     content.style.transform = `translateY(${-currentY}px)`;
-
     if (maxScroll <= 0) return;
 
     const trackH = track.getBoundingClientRect().height;
-    const viewH = window.innerHeight;
-    const thumbH = Math.min(Math.max(Math.round((viewH / (viewH + maxScroll)) * trackH), 44), trackH * 0.5);
-    const ratio = currentY / maxScroll;
-    const thumbTop = ratio * (trackH - thumbH);
-
-    thumb.style.setProperty('height', `${thumbH}px`, 'important');
+    const thumbTop = (currentY / maxScroll) * (trackH - THUMB_HEIGHT);
     thumb.style.setProperty('transform', `translateY(${thumbTop}px)`, 'important');
   };
 
-  // 5. Wheel scroll (desktop)
+  // Mouse wheel
   window.addEventListener('wheel', (e) => {
     e.preventDefault();
     applyScroll(currentY + e.deltaY);
   }, { passive: false });
 
-  // 6. Touch scroll on page (mobile)
+  // Touch scroll
   let touchStartY = 0;
   let isTouchingThumb = false;
 
   window.addEventListener('touchstart', (e) => {
-    if (isTouchingThumb) return;
-    touchStartY = e.touches[0].clientY;
+    if (!isTouchingThumb) touchStartY = e.touches[0].clientY;
   }, { passive: true });
 
   window.addEventListener('touchmove', (e) => {
@@ -807,7 +788,7 @@ window.addEventListener('DOMContentLoaded', () => {
     applyScroll(currentY + deltaY);
   }, { passive: true });
 
-  // 7. Touch & mouse drag directly on the blue pill
+  // Drag pill (mouse + touch)
   let isDragging = false;
   let dragStartY = 0;
   let dragStartScroll = 0;
@@ -822,11 +803,10 @@ window.addEventListener('DOMContentLoaded', () => {
   const moveDrag = (clientY) => {
     if (!isDragging) return;
     const deltaY = clientY - dragStartY;
-    const trackH = track.getBoundingClientRect().height;
-    const thumbH = thumb.getBoundingClientRect().height;
-    const scrollableTrack = trackH - thumbH;
-    if (scrollableTrack <= 0) return;
-    applyScroll(dragStartScroll + (deltaY / scrollableTrack) * maxScroll);
+    const scrollableTrack = track.getBoundingClientRect().height - THUMB_HEIGHT;
+    if (scrollableTrack > 0) {
+      applyScroll(dragStartScroll + (deltaY / scrollableTrack) * maxScroll);
+    }
   };
 
   const endDrag = () => {
@@ -835,24 +815,15 @@ window.addEventListener('DOMContentLoaded', () => {
     thumb.style.setProperty('cursor', 'grab', 'important');
   };
 
-  thumb.addEventListener('mousedown', (e) => {
-    e.preventDefault();
-    startDrag(e.clientY);
-  });
+  thumb.addEventListener('mousedown', (e) => { e.preventDefault(); startDrag(e.clientY); });
   window.addEventListener('mousemove', (e) => moveDrag(e.clientY));
   window.addEventListener('mouseup', endDrag);
 
-  thumb.addEventListener('touchstart', (e) => {
-    e.stopPropagation();
-    isTouchingThumb = true;
-    startDrag(e.touches[0].clientY);
-  }, { passive: true });
-  window.addEventListener('touchmove', (e) => {
-    if (isTouchingThumb) moveDrag(e.touches[0].clientY);
-  }, { passive: true });
+  thumb.addEventListener('touchstart', (e) => { e.stopPropagation(); isTouchingThumb = true; startDrag(e.touches[0].clientY); }, { passive: true });
+  window.addEventListener('touchmove', (e) => { if (isTouchingThumb) moveDrag(e.touches[0].clientY); }, { passive: true });
   window.addEventListener('touchend', endDrag);
 
-  // 8. Tap/click anywhere on track to jump
+  // Click track to jump
   track.addEventListener('mousedown', (e) => {
     if (e.target === thumb) return;
     const rect = track.getBoundingClientRect();
@@ -860,7 +831,7 @@ window.addEventListener('DOMContentLoaded', () => {
     applyScroll(clickRatio * maxScroll);
   });
 
-  // 9. Keyboard navigation
+  // Keyboard navigation
   window.addEventListener('keydown', (e) => {
     if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
     const step = 80;
@@ -873,7 +844,6 @@ window.addEventListener('DOMContentLoaded', () => {
     else if (e.key === 'End') applyScroll(maxScroll);
   });
 
-  // 10. Recalculate when images load or screen resizes
   const refresh = () => {
     measurePage();
     applyScroll(currentY);
